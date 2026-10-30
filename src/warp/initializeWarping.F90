@@ -20,7 +20,8 @@ subroutine initializeWarping(pts, uniquePts, link, faceSizes, faceConn, &
     ! Working
     integer(kind=intType) :: nNodesTotal, ierr, iStart, iEnd, iProc
     integer(kind=intType) :: i, j, ii, kk
-    integer(kind=intType), pointer :: cumNodesProc(:)
+    integer(kind=intType), pointer :: ownershipRanges(:)
+    integer(kind=intType), dimension(:), allocatable :: cumNodesProc
     real(kind=realType), pointer :: numerator1D(:)
     real(kind=realType), dimension(:), allocatable :: costs, procEndCosts
     integer(kind=intType), dimension(:), allocatable :: procSplits, procSplitsLocal
@@ -91,11 +92,16 @@ subroutine initializeWarping(pts, uniquePts, link, faceSizes, faceConn, &
 
     ! Get the ownership ranges for common grid vector, we need that to
     ! determine where to write things.
-    call VecGetOwnershipRangesCompat(commonGridVec, cumNodesProc, ierr)
+    ! Copy them into a zero-based local array since PETSc's array must not be modified
+    call VecGetOwnershipRangesCompat(commonGridVec, ownershipRanges, ierr)
     call EChk(ierr, __FILE__, __LINE__)
 
     ! Divide that by 3 since that includes the 3 dof per popint
-    cumNodesProc = cumNodesProc / 3
+    allocate (cumNodesProc(0:nProc))
+    cumNodesProc = ownershipRanges / 3
+
+    call VecRestoreOwnershipRangesCompat(commonGridVec, ownershipRanges, ierr)
+    call EChk(ierr, __FILE__, __LINE__)
 
     if (trim(restartFile) == "") then
         loadFile = .False.
@@ -318,8 +324,7 @@ subroutine initializeWarping(pts, uniquePts, link, faceSizes, faceConn, &
     call EChk(ierr, __FILE__, __LINE__)
 
     ! Release the ownership ranges
-    call VecRestoreOwnershipRangesCompat(commonGridVec, cumNodesProc, ierr)
-    call EChk(ierr, __FILE__, __LINE__)
+    deallocate (cumNodesProc)
 
     ! Now put the costs in cumulative format
     do j = 2, nVol
