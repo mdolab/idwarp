@@ -6,7 +6,10 @@ gridFile:
 
 fileType:
   desc: Specify the type of grid file.
-  CGNS: CGNS file
+  CGNS: >
+    CGNS file. For unstructured meshes, boundary conditions defined by
+    ``PointRange`` or ``PointList`` require ``GridLocation`` to be ``FaceCenter``.
+    Legacy ``ElementRange`` and ``ElementList`` definitions are also supported.
   OpenFOAM: OpenFOAM directory
   PLOT3D: PLOT3D file
 

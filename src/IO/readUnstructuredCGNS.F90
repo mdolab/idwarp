@@ -336,9 +336,9 @@ subroutine readUnstructuredCGNS(cg)
                 ! default location is Vertex, where the same IDs mean nodes.
                 if (ptSetType == PointRange .or. ptSetType == PointList) then
                     call cg_boco_gridlocation_read_f(cg, base, iZone, boco, gridLocation, ierr)
-                    if (ierr /= CG_OK) call cg_error_exit_f
+                    if (ierr .eq. CG_ERROR) call cg_error_exit_f
                     if (gridLocation /= FaceCenter) then
-                        print *, 'IDWarp requires GridLocation=FaceCenter for PointRange or PointList on BC ', trim(bocoName)
+                        print *, 'PointRange and PointList require FaceCenter on BC ', trim(bocoName)
                         stop 1
                     end if
                 end if
