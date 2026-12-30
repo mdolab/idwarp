@@ -3,6 +3,7 @@
 # =============================================================================
 import os
 import copy
+from importlib.util import find_spec
 
 # =============================================================================
 # External Python modules
@@ -145,6 +146,23 @@ class Test_USmesh(unittest.TestCase):
         if self.N_PROCS > 1:
             # Appendix for the parallel reference files - appended to every ref_file instance
             self.ref_app = "_par"
+
+    def test_facecenter_boundaries(self):
+        """Read a tetrahedron with two FaceCenter wall patches."""
+        module = "idwarp.libidwarp_cs" if self.iscomplex else "idwarp.libidwarp"
+        if find_spec(module) is None:
+            self.skipTest(f"{module} is not compiled")
+
+        meshClass = USMesh_C if self.iscomplex else USMesh
+        gridFile = os.path.join(baseDir, "../input_files/tetra_facecenter.cgns")
+        mesh = meshClass(options={"gridFile": gridFile, "fileType": "CGNS", "symmetryPlanes": []})
+        coords = mesh.getSurfaceCoordinates()
+
+        if MPI.COMM_WORLD.rank == 0:
+            # WallA uses PointRange [2, 3]. WallB uses PointList [5, 4].
+            vertices = numpy.vstack((numpy.zeros(3), numpy.eye(3)))
+            faces = numpy.array([[1, 3, 2], [1, 2, 4], [3, 1, 4], [2, 3, 4]])
+            numpy.testing.assert_array_equal(coords, vertices[faces.ravel() - 1])
 
     def train_comesh(self, train=True):
         try:

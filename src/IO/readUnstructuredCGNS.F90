@@ -25,7 +25,7 @@ subroutine readUnstructuredCGNS(cg)
     integer(kind=intType) :: zoneType, dataType, sec, type
     integer(kind=intType) :: nSections, nElem, nConn, parentFlag, nBdry
     integer(kind=cgsize_t) :: eBeg, eEnd, elementDataSize
-    integer(kind=intType) :: bocoType, ptsettype, nbcelem
+    integer(kind=intType) :: bocoType, ptsettype, nbcelem, gridLocation
     integer(kind=intType) :: normalIndex(1)
     integer(kind=cgsize_t) :: normalListFlag, nPnts
     integer(kind=intType) :: nDataSet, tmpInt(2)
@@ -332,22 +332,18 @@ subroutine readUnstructuredCGNS(cg)
                                     ndataset, ierr)
                 if (ierr .eq. CG_ERROR) call cg_error_exit_f
 
-                ! We only allow ElementRange and ElementList...its just too
-                ! hard to figure out what is going on with the point types.
-                if (ptSetType == PointRange .or. ptSetType == pointList) then
-                    print *, 'IDWarp cannot handle boundary conditions &
-                         &defined by "PointRange" or "PointList". Please use &
-                         &boundary conditions defined by "ElementRange" or "ElementList" &
-                         &instead'
-
-                    stop
+                ! At FaceCenter, point sets contain face element IDs. The
+                ! default location is Vertex, where the same IDs mean nodes.
+                if (ptSetType == PointRange .or. ptSetType == PointList) then
+                    call cg_boco_gridlocation_read_f(cg, base, iZone, boco, gridLocation, ierr)
+                    if (ierr .eq. CG_ERROR) call cg_error_exit_f
+                    if (gridLocation /= FaceCenter) then
+                        print *, 'PointRange and PointList require FaceCenter on BC ', trim(bocoName)
+                        stop 1
+                    end if
                 end if
 
-                ! Load in the
-                if (ptSetType == ElementRange) then
-                    ! We have to read off the start and end elements, this
-                    ! will always require an array of lenght 2 (tmpInt)
-
+                if (ptSetType == ElementRange .or. ptSetType == PointRange) then
                     call cg_boco_read_f(cg, base, iZone, boco, tmpInt, CG_Null, ierr)
                     if (ierr .eq. CG_ERROR) call cg_error_exit_f
                     nBCElem = tmpInt(2) - tmpInt(1) + 1
@@ -357,7 +353,7 @@ subroutine readUnstructuredCGNS(cg)
                     do i = 1, nBCElem
                         zones(iZone)%bocos(boco)%BCElements(i) = tmpInt(1) + i - 1
                     end do
-                else if (ptSetType == ElementList) then
+                else if (ptSetType == ElementList .or. ptSetType == PointList) then
 
                     ! nPnts is the actual number of elements we can allocate
                     ! and read directly
@@ -365,6 +361,7 @@ subroutine readUnstructuredCGNS(cg)
                     allocate (zones(iZone)%bocos(boco)%BCElements(nPnts))
                     call cg_boco_read_f(cg, base, iZone, boco, &
                                         zones(iZone)%bocos(boco)%BCElements, CG_Null, ierr)
+                    if (ierr .eq. CG_ERROR) call cg_error_exit_f
                     nBCElem = nPnts
                 end if
 
@@ -413,6 +410,10 @@ subroutine readUnstructuredCGNS(cg)
                     else
                         ! Set pointer for easier code reading
                         secPtr => zones(iZone)%sections(sec)
+                        if (.not. secPtr%isSurface) then
+                            print *, 'Unsupported surface element ', curElem, ' on BC ', trim(bocoName)
+                            stop 1
+                        end if
 
                         ! localIndex is the index on the section
                         localIndex = curElem - secPtr%elemStart + 1
